@@ -1,0 +1,38 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Information about a catalog product",
+      "type": "object",
+      "properties": {
+        "nama": { "type": "string" },
+        "kategori": { "type": "string" },
+        "harga": { "type": "number" },
+        "gambar": { "type": "string" },
+        "stok": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["nama", "kategori", "harga", "gambar", "stok", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Admin user configuration",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products in the catalog"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Admin users allowed to manage products"
+    }
+  }
+}

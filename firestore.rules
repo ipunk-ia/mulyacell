@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitives
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { 
+      return request.auth != null && request.auth.token.email_verified == true; 
+    }
+    
+    // Admins have pre-seeded IDs or use email from token. 
+    function isAdmin() { 
+      // For bootstrapping, allow specific email or check the admins collection
+      return isSignedIn() && (
+        request.auth.token.email == 'nyukita409@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+
+    // Entities Validations
+    function isValidProduct(data) {
+      return data.keys().hasAll(['nama', 'kategori', 'harga', 'gambar', 'stok', 'createdAt']) &&
+             data.keys().size() == 6 &&
+             data.nama is string && data.nama.size() > 0 && data.nama.size() <= 200 &&
+             data.kategori is string && data.kategori.size() > 0 && data.kategori.size() <= 100 &&
+             data.harga is number && data.harga >= 0 &&
+             data.gambar is string && data.gambar.size() <= 500 &&
+             data.stok is string && data.stok.size() <= 100 &&
+             data.createdAt is timestamp;
+    }
+
+    // Admins Collection
+    match /admins/{adminUid} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow write: if false; // Only server/console can create admins
+    }
+
+    // Products Collection
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true; // Public catalog
+      
+      allow create: if isAdmin() &&
+                    isValidId(productId) &&
+                    isValidProduct(incoming()) &&
+                    incoming().createdAt == request.time;
+                    
+      allow update: if (
+        isAdmin() &&
+        isValidId(productId) &&
+        (
+          // Full Update Action
+          incoming().diff(existing()).affectedKeys().hasAny(['nama', 'kategori', 'harga', 'gambar', 'stok']) &&
+          (!('nama' in incoming()) || (incoming().nama is string && incoming().nama.size() > 0 && incoming().nama.size() <= 200)) &&
+          (!('kategori' in incoming()) || (incoming().kategori is string && incoming().kategori.size() > 0 && incoming().kategori.size() <= 100)) &&
+          (!('harga' in incoming()) || (incoming().harga is number && incoming().harga >= 0)) &&
+          (!('gambar' in incoming()) || (incoming().gambar is string && incoming().gambar.size() <= 500)) &&
+          (!('stok' in incoming()) || (incoming().stok is string && incoming().stok.size() <= 100)) &&
+          (!('createdAt' in incoming()) || incoming().createdAt == existing().createdAt) 
+        )
+      );
+      
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+  }
+}
